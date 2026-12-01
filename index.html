@@ -63,7 +63,7 @@
   <div class="bar" id="progress"><div id="progressFill"></div></div>
   <div class="table-wrap" id="results"></div>
   <!-- To update: change the version name and date below -->
-  <p class="version" id="versionInfo">Version 1.3 (Live folder watch + wrong popup + background alerts) &middot; Last updated: 01 Dec 2026</p>
+  <p class="version" id="versionInfo">Version 1.4 (Live folder watch + wrong popup + background alerts + Albrecht rule) &middot; Last updated: 01 Dec 2026</p>
 </div>
 
 <div id="popupBg" role="alertdialog" aria-modal="true" aria-labelledby="popupTitle">
@@ -136,7 +136,9 @@
     '32810':  {company:'DIBBLE & DIBBLE',             rep:'Rebecca Serra'},
     '278980': {company:'MYRON BUSINESS GIFTS',        rep:'Cha Pecjo'},
     '39434':  {company:'ATLANTIC DRINKWARE',          rep:'Bethany Joiner'},
-    '37241':  {company:'MATRIX SALES GROUP LLC.',     rep:'Margie Perez', type:'Matrix'}
+    '37241':  {company:'MATRIX SALES GROUP LLC.',     rep:'Margie Perez', type:'Matrix'},
+    // Split customer: CS Rep depends on Order Value (under $2000 / over $2000). Customer No. 116308-800
+    '116308': {company:'ALBRECHT & CO.',              under:['Sara Jane Matolo'], over:['Diane Jones']}
   };
 
   // "4 ALL PROMOS / K-READ": any order under $2000 goes to Salesman 2 - Cha Pecjo (matched by Customer No. 196920-0 or by Bill To company name).
@@ -148,6 +150,7 @@
     const fail = (status, expected, text) => ({status, expected, text, cells});
     const billNo = ((row['Bill To No.'] || '').match(/^\d+/) || [''])[0];
     const bt = BILL_TO[billNo];                       // key Bill To customer, if any
+    const fixed = bt && !bt.under;                    // customer with ONE fixed rep (split customers use under / over lists)
     const kp = !bt && (billNo === '196920' || isAllPromos(row['Bill To Company']));   // 4 ALL PROMOS / K-READ
     const num = (row['Salesman'] || '').match(/(\d+)/);
     const guide = num ? SALES_GUIDE[String(parseInt(num[1], 10))] : undefined;
@@ -165,12 +168,12 @@
     const isLQP = /LQP\s*-?\s*Print\s*on\s*Demand/i.test(row['Order Type'] || '');   // LQP orders use the OVER list
     const over = overAmount || overQty || isLQP;
 
-    if (!bt && !over && isNaN(value)) { cells['Order Value'] = 'bad'; return fail('warn', '', 'CHECK - Order Value not found in PDF'); }
-    if (!bt && !over && value === 2000) { cells['Order Value'] = 'warn'; return fail('warn', '', 'CHECK - Order Value is exactly $2000 (guide says over / under)'); }
+    if (!fixed && !over && isNaN(value)) { cells['Order Value'] = 'bad'; return fail('warn', '', 'CHECK - Order Value not found in PDF'); }
+    if (!fixed && !over && value === 2000) { cells['Order Value'] = 'warn'; return fail('warn', '', 'CHECK - Order Value is exactly $2000 (guide says over / under)'); }
 
     const special = kp && !over;   // 4 ALL PROMOS / K-READ under $2000
     if (kp && over && !guide) { cells['Salesman'] = 'warn'; return fail('warn', '', num ? 'CHECK - Salesman ' + num[1] + ' is not in your guide' : 'CHECK - Salesman not found in PDF'); }
-    const allowed = bt ? [bt.rep] : special ? ['Cha Pecjo'] : (over ? guide.over : guide.under);
+    const allowed = bt ? (bt.under ? (over ? bt.over : bt.under) : [bt.rep]) : special ? ['Cha Pecjo'] : (over ? guide.over : guide.under);
     const expected = allowed.join(' or ');
     const rep = norm(row['CS Rep.']);
     const orderType = (row['Order Type'] || '').trim();
@@ -183,7 +186,7 @@
     if (!salesmanOk) problems.push('Salesman should be Salesman 2 (Cha Pecjo) for 4 ALL PROMOS / K-READ under $2000');
     if (!repOk) problems.push(rep ? 'CS Rep is ' + row['CS Rep.'] + ', expected ' + expected : 'CS Rep not found in PDF');
 
-    if (over || bt) {   // HQ / LQP / key Bill To customers: Department must be Entered for Sales Dept
+    if (over || fixed) {   // HQ / LQP / key Bill To customers: Department must be Entered for Sales Dept
       const deptOk = norm(row['Department']).includes('entered for sales dept');
       cells['Department'] = deptOk ? 'ok' : 'bad';
       if (!deptOk) problems.push('Department should be Entered for Sales Dept');
@@ -210,8 +213,8 @@
     if (isLQP) reasons.push('Order Type is LQP - Print on Demand');
     let label = reasons.length ? reasons.join(' and ') : 'under $2000';
     if (closeout) label += ', closeout item (EQP Column 1), not an HQ order by quantity';
-    else if (!over && !bt && !eqpQty) label += ', EQP not checked: item not in EQP list';
-    else if (!over && !bt && isNaN(qty)) label += ', EQP not checked: quantity not found in PDF';
+    else if (!over && !fixed && !eqpQty) label += ', EQP not checked: item not in EQP list';
+    else if (!over && !fixed && isNaN(qty)) label += ', EQP not checked: quantity not found in PDF';
     return problems.length
       ? {status:'bad', expected, text:'WRONG (' + label + ') - ' + problems.join('; '), cells}
       : {status:'ok', expected, text:'CORRECT (' + label + ')', cells};
