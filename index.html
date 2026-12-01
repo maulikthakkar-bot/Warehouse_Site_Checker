@@ -63,7 +63,7 @@
   <div class="bar" id="progress"><div id="progressFill"></div></div>
   <div class="table-wrap" id="results"></div>
   <!-- To update: change the version name and date below -->
-  <p class="version" id="versionInfo">Version 1.2 (Live folder watch + wrong popup) &middot; Last updated: 01 Dec 2026</p>
+  <p class="version" id="versionInfo">Version 1.3 (Live folder watch + wrong popup + background alerts) &middot; Last updated: 01 Dec 2026</p>
 </div>
 
 <div id="popupBg" role="alertdialog" aria-modal="true" aria-labelledby="popupTitle">
@@ -417,6 +417,7 @@
   submit.addEventListener('click', async () => {
     const files = Array.from(input.files || []);
     if (!files.length || files.length > 50) return;
+    prepareAlerts();
     stopWatch();
     if (!window.pdfjsLib) { status.textContent='Could not load PDF reader. Check your internet connection and refresh the page.'; return; }
     submit.disabled = true;
@@ -463,13 +464,41 @@
     if (row._deptStatus === 'bad') out.push('Department: ' + row['Department Check']);
     return out;
   }
+  let audioCtx = null;
+  function prepareAlerts() {               // call from a click: unlocks sound + asks for notification permission
+    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {}
+    try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
+  }
   function beep() {
     try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'square'; o.frequency.value = 660; g.gain.value = 0.06;
-      o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.25);
-      setTimeout(() => ctx.close(), 500);
+      if (!audioCtx) return;
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      for (let i = 0; i < 2; i++) {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = 'square'; o.frequency.value = 660; g.gain.value = 0.08;
+        o.connect(g); g.connect(audioCtx.destination);
+        const t = audioCtx.currentTime + i * 0.35;
+        o.start(t); o.stop(t + 0.25);
+      }
+    } catch (e) {}
+  }
+  // Flash the tab title while the page is in the background
+  let flashTimer = null, flashCount = 0; const baseTitle = document.title;
+  function flashTitle() {
+    if (!document.hidden && document.hasFocus()) return;
+    if (flashTimer) clearInterval(flashTimer);
+    let on = false;
+    flashTimer = setInterval(() => { on = !on; document.title = on ? '\u26A0 ' + flashCount + ' WRONG - check!' : baseTitle; }, 900);
+  }
+  function stopFlash() { if (flashTimer) { clearInterval(flashTimer); flashTimer = null; } document.title = baseTitle; flashCount = 0; }
+  window.addEventListener('focus', stopFlash);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) stopFlash(); });
+  function desktopNotify(items) {          // Chrome/OS notification: visible even when working in another tab or app
+    try {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      const body = items.slice(0, 3).map(i => i.file + ': ' + i.issues[0]).join('\n') + (items.length > 3 ? '\n+ ' + (items.length - 3) + ' more' : '');
+      const n = new Notification('\u26A0 WRONG result in ' + items.length + ' PDF(s)', {body, tag: 'order-wrong', renotify: true, requireInteraction: true});
+      n.onclick = () => { window.focus(); n.close(); };
     } catch (e) {}
   }
   function notifyWrong(rowList) {          // rowList: rows already verified (renderTable/applyVerification ran)
@@ -487,13 +516,14 @@
     popupBg.style.display = 'flex';
     popupList.scrollTop = popupList.scrollHeight;
     beep();
+    if (document.hidden || !document.hasFocus()) { flashCount += items.length; desktopNotify(items); flashTitle(); }
   }
   document.getElementById('popupOk').addEventListener('click', () => { popupBg.style.display = 'none'; });
 
   // ---------- Live folder watch ----------
   const watchBtn = document.getElementById('watch');
   const stopBtn = document.getElementById('stopWatch');
-  let dirHandle = null, watchTimer = null, scanning = false;
+  let dirHandle = null, watchTimer = null, tickWorker = null, scanning = false;
   let known = new Map();     // file name -> signature (size_lastModified) of the version already checked
   let pending = new Map();   // file name -> size seen on previous scan (file must be stable before reading)
   let fails = new Map();     // file name -> failed read attempts
@@ -501,6 +531,7 @@
 
   function stopWatch() {
     if (watchTimer) clearInterval(watchTimer);
+    if (tickWorker) { tickWorker.terminate(); tickWorker = null; }
     watchTimer = null; dirHandle = null; scanning = false;
     stopBtn.style.display = 'none';
     watchBtn.disabled = false;
@@ -560,6 +591,7 @@
     } finally { scanning = false; }
   }
   watchBtn.addEventListener('click', async () => {
+    prepareAlerts();
     if (!window.showDirectoryPicker) { status.textContent = 'Live folder watch needs Chrome or Edge on a desktop computer. Use the file picker instead.'; return; }
     if (!window.pdfjsLib) { status.textContent = 'Could not load PDF reader. Check your internet connection and refresh the page.'; return; }
     let handle;
@@ -576,7 +608,11 @@
     await scanFolder();
     await new Promise(r => setTimeout(r, 1500));       // 2nd pass lets existing files pass the "stable size" check
     await scanFolder();
-    watchTimer = setInterval(scanFolder, 3000);
+    try {   // a Worker timer is not slowed down when this tab is in the background
+      const url = URL.createObjectURL(new Blob(['setInterval(()=>postMessage(1),3000)'], {type: 'text/javascript'}));
+      tickWorker = new Worker(url);
+      tickWorker.onmessage = scanFolder;
+    } catch (e) { watchTimer = setInterval(scanFolder, 3000); }
   });
   stopBtn.addEventListener('click', () => {
     stopWatch();
