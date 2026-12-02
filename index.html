@@ -4,74 +4,178 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Order Entry PDF Extractor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
+  :root{
+    --ink:#0f2a43; --ink2:#1d4160; --paper:#eef2f6; --card:#ffffff; --line:#d9e1ea; --muted:#5b6b7e; --text:#16263a;
+    --accent:#0b6e7f; --accent-d:#085866; --violet:#5b3fd0;
+    --ok:#1b7f4b; --ok-bg:#e4f5ec; --bad:#c62828; --bad-bg:#fde8e8; --warn:#a85d00; --warn-bg:#fff1d6;
+  }
   *{box-sizing:border-box}
-  body{font-family:Arial,sans-serif;background:#f4f6fa;margin:0;padding:24px;color:#202938}
-  .wrap{max-width:1200px;margin:auto;background:#fff;padding:24px;border-radius:14px;box-shadow:0 4px 22px #17203312}
-  h1{margin:0 0 8px;font-size:25px}
-  .sub{color:#5c6677;margin:0 0 22px}
-  .picker{border:2px dashed #8b9bb2;border-radius:12px;padding:22px;background:#f8faff}
-  input[type=file]{display:block;width:100%;margin-top:12px;padding:12px;background:white;border:1px solid #cbd5e1;border-radius:8px}
-  button{border:0;border-radius:8px;padding:12px 20px;font-weight:700;cursor:pointer;margin:14px 8px 0 0}
-  #submit{background:#175cd3;color:white}#submit:disabled{background:#9aa8bd;cursor:not-allowed}
-  #watch{background:#7c3aed;color:white}#stopWatch{background:#b42318;color:white;display:none}
-  .live{display:inline-block;width:10px;height:10px;border-radius:50%;background:#16a34a;margin-right:6px;animation:pulse 1.4s infinite}
-  @keyframes pulse{50%{opacity:.25}}
-  #excel{background:#16834a;color:white;display:none}#csv{background:#475569;color:white;display:none}
-  #filesList{margin:12px 0 0;color:#475569;font-size:13px;white-space:pre-wrap;max-height:120px;overflow:auto}
-  #status{margin:16px 0;color:#334155;font-weight:600}
-  .bar{height:10px;background:#e5eaf1;border-radius:20px;overflow:hidden;display:none}
-  .bar>div{height:100%;width:0;background:#2563eb;transition:width .2s}
-  .table-wrap{overflow:auto;margin-top:20px}
-  table{border-collapse:collapse;width:100%;min-width:1300px;font-size:13px}
-  th,td{border:1px solid #dbe2ea;padding:10px;text-align:left;vertical-align:top}
-  th{background:#edf3fb}
-  td.ok{background:#d1fae5;color:#065f46;font-weight:700}
-  td.bad{background:#fee2e2;color:#991b1b;font-weight:700}
-  td.warn{background:#fef3c7;color:#92400e;font-weight:700}
-  .summary{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 0}
-  .pill{padding:6px 12px;border-radius:20px;font-size:13px;font-weight:700}
-  .pill.ok{background:#d1fae5;color:#065f46}.pill.bad{background:#fee2e2;color:#991b1b}.pill.warn{background:#fef3c7;color:#92400e}
-  #popupBg{position:fixed;inset:0;background:#0f172a99;display:none;align-items:center;justify-content:center;z-index:999;padding:20px}
-  #popup{background:#fff;border-radius:14px;max-width:760px;width:100%;max-height:85vh;display:flex;flex-direction:column;border-top:8px solid #dc2626;box-shadow:0 10px 40px #00000055}
-  #popup h2{margin:0;padding:18px 22px 6px;color:#991b1b;font-size:20px}
-  #popup .hint{padding:0 22px 10px;color:#5c6677;font-size:13px}
-  #popupList{overflow:auto;padding:0 22px;flex:1}
-  .pitem{background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:10px 12px;margin:0 0 10px;font-size:13px}
-  .pitem b{color:#991b1b;display:block;margin-bottom:4px;word-break:break-all}
-  .pitem ul{margin:0;padding-left:18px;color:#7f1d1d}
-  #popupOk{margin:14px 22px 18px;align-self:flex-end;background:#dc2626;color:#fff}
-  .version{font-size:11px;color:#94a3b8;text-align:center;margin:18px 0 0;border-top:1px solid #e5eaf1;padding-top:10px}
+  body{font-family:'Plus Jakarta Sans','Segoe UI',system-ui,Arial,sans-serif;background:var(--paper);margin:0;color:var(--text);font-size:14px;line-height:1.5}
+  /* ---- header band ---- */
+  .top{background:linear-gradient(120deg,var(--ink) 0%,var(--ink2) 100%);color:#fff;padding:26px 24px 62px}
+  .top-in{max-width:1280px;margin:auto;display:flex;align-items:center;gap:16px}
+  .logo{width:46px;height:46px;border-radius:12px;background:#ffffff1c;border:1px solid #ffffff40;display:grid;place-items:center;flex:none}
+  h1{margin:0;font-size:25px;font-weight:800;letter-spacing:-.01em}
+  .sub{color:#c3d3e4;margin:3px 0 0;max-width:70ch}
+  .wrap{max-width:1280px;margin:-40px auto 28px;padding:0 24px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:16px;box-shadow:0 6px 24px #0f2a4310}
+  .panel-t{margin:0 0 12px;font-size:15px;font-weight:700}
+  /* ---- mode switch ---- */
+  .modes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .modeopt{position:relative;display:flex;flex-direction:column;gap:2px;border:2px solid var(--line);border-radius:12px;padding:12px 16px 12px 48px;cursor:pointer;background:#fff;transition:border-color .15s,background .15s}
+  .modeopt input{position:absolute;opacity:0;pointer-events:none}
+  .modeopt::before{content:"";position:absolute;left:16px;top:16px;width:20px;height:20px;border-radius:50%;border:2px solid #9fb0c3;background:#fff}
+  .modeopt.sel{border-color:var(--accent);background:#eaf6f8}
+  .modeopt.sel::before{border-color:var(--accent);background:radial-gradient(circle,var(--accent) 0 5px,#fff 6px)}
+  .modeopt:focus-within{outline:3px solid #0b6e7f55;outline-offset:2px}
+  .mt{font-weight:700;font-size:15px}
+  .md{color:var(--muted);font-size:12.5px}
+  /* ---- sources ---- */
+  .sources{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}
+  .src{border-radius:12px;padding:16px 18px;display:flex;flex-direction:column}
+  .src h3{margin:0 0 3px;font-size:15px;font-weight:700}
+  .src p{margin:0 0 10px;color:var(--muted);font-size:12.5px}
+  .picker{border:2px dashed #94a8bf;background:#f7fafd}
+  .watchbox{border:2px solid #d9d0fb;background:#f6f3ff}
+  input[type=file]{width:100%;padding:8px;background:#fff;border:1px solid #cbd5e1;border-radius:9px;font:inherit;font-size:13px}
+  input[type=file]::file-selector-button{border:0;background:var(--accent);color:#fff;font:inherit;font-weight:700;padding:8px 14px;border-radius:7px;margin-right:12px;cursor:pointer}
+  #filesList{margin:10px 0 0;color:var(--muted);font-size:12.5px;white-space:pre-wrap;max-height:96px;overflow:auto}
+  .btnrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;padding-top:12px}
+  .btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:700;cursor:pointer;transition:transform .08s,filter .15s}
+  .btn:hover:not(:disabled){filter:brightness(1.08)}
+  .btn:active:not(:disabled){transform:translateY(1px)}
+  .btn:focus-visible{outline:3px solid #0b6e7f66;outline-offset:2px}
+  .btn svg{width:17px;height:17px;flex:none}
+  #submit{background:var(--accent);color:#fff}#submit:disabled{background:#a9b6c6;cursor:not-allowed}
+  #watch{background:var(--violet);color:#fff}
+  #stopWatch{background:var(--bad);color:#fff;display:none}
+  #excel{background:var(--ok);color:#fff;display:none}#csv{background:#44566c;color:#fff;display:none}
+  /* ---- status ---- */
+  #status{margin:0;color:var(--text);font-weight:600;display:flex;align-items:center;min-height:22px}
+  .live{display:inline-block;width:10px;height:10px;border-radius:50%;background:#16a34a;margin-right:8px;box-shadow:0 0 0 0 #16a34a88;animation:pulse 1.6s infinite;flex:none}
+  @keyframes pulse{70%{box-shadow:0 0 0 9px #16a34a00}100%{box-shadow:0 0 0 0 #16a34a00}}
+  .bar{height:8px;background:#dfe7ef;border-radius:20px;overflow:hidden;display:none;margin-top:10px}
+  .bar>div{height:100%;width:0;background:linear-gradient(90deg,var(--accent),#2fa4b3);transition:width .2s}
+  /* ---- summary cards ---- */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .stat{font:inherit;text-align:left;border:2px solid var(--line);background:#fff;border-radius:14px;padding:12px 16px;cursor:pointer;display:flex;flex-direction:column;gap:0;transition:transform .08s,box-shadow .15s}
+  .stat:hover{box-shadow:0 6px 16px #0f2a431c}
+  .stat:focus-visible{outline:3px solid #0b6e7f66;outline-offset:2px}
+  .stat .n{font-size:34px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:13px;font-weight:600;color:var(--muted)}
+  .stat.bad{background:var(--bad-bg);border-color:#f3b8b8}.stat.bad .n{color:var(--bad)}
+  .stat.warn{background:var(--warn-bg);border-color:#f1d08c}.stat.warn .n{color:var(--warn)}
+  .stat.ok{background:var(--ok-bg);border-color:#a8dcc0}.stat.ok .n{color:var(--ok)}
+  .stat.on{box-shadow:0 0 0 3px var(--ink)}
+  .pills{display:flex;gap:8px 18px;flex-wrap:wrap;margin-top:12px;align-items:center;color:var(--muted);font-size:12.5px}
+  .pill{padding:3px 10px;border-radius:20px;font-size:12px;font-weight:700;margin-left:4px}
+  .pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.bad{background:var(--bad-bg);color:var(--bad)}.pill.warn{background:var(--warn-bg);color:var(--warn)}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 0}
+  /* ---- results table ---- */
+  .table-wrap{overflow:auto;max-height:68vh;margin-top:14px;border:1px solid var(--line);border-radius:12px;background:#fff}
+  #results:empty{display:none}
+  table{border-collapse:separate;border-spacing:0;width:100%;min-width:1500px;font-size:12.5px;font-variant-numeric:tabular-nums}
+  th,td{border-bottom:1px solid #e6ecf2;padding:9px 12px;text-align:left;vertical-align:top}
+  th{background:var(--ink);color:#fff;font-weight:700;position:sticky;top:0;z-index:2;white-space:nowrap;border-bottom:0}
+  th:first-child,td:first-child{position:sticky;left:0;z-index:1;border-right:1px solid #e6ecf2;min-width:190px;max-width:260px;overflow-wrap:anywhere}
+  th:first-child{z-index:3}
+  td:first-child{background:#fff;font-weight:600}
+  tbody tr:nth-child(even) td:not(.ok):not(.bad):not(.warn){background:#f8fafc}
+  tbody tr.r-bad td:first-child{box-shadow:inset 5px 0 0 var(--bad)}
+  tbody tr.r-warn td:first-child{box-shadow:inset 5px 0 0 #e0a100}
+  tbody tr.r-ok td:first-child{box-shadow:inset 5px 0 0 var(--ok)}
+  td.ok{background:var(--ok-bg);color:#0d5c33;font-weight:700}
+  td.bad{background:var(--bad-bg);color:#9c1c1c;font-weight:700}
+  td.warn{background:var(--warn-bg);color:#80460a;font-weight:700}
+  td.ok:not(:empty)::before{content:"\2713\00a0";}
+  td.bad:not(:empty)::before{content:"\2715\00a0";}
+  td.warn:not(:empty)::before{content:"!\00a0";}
+  tbody tr:hover td:not(.ok):not(.bad):not(.warn){background:#eef6f8}
+  .none{padding:28px;text-align:center;color:var(--muted)}
+  .none-cell{background:#fff !important;position:static !important}
+  /* ---- popup ---- */
+  #popupBg{position:fixed;inset:0;background:#0b1a2ccc;display:none;align-items:center;justify-content:center;z-index:999;padding:20px;backdrop-filter:blur(3px)}
+  #popup{background:#fff;border-radius:16px;max-width:780px;width:100%;max-height:86vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px #00000066}
+  .pop-head{background:linear-gradient(120deg,#8f1d1d,#c62828);color:#fff;padding:18px 24px;display:flex;align-items:center;gap:14px}
+  .pop-head svg{width:34px;height:34px;flex:none}
+  #popup h2{margin:0;font-size:20px;font-weight:800}
+  #popup .hint{color:#ffd9d9;font-size:12.5px}
+  #popupList{overflow:auto;padding:16px 24px 4px;flex:1}
+  .pitem{background:#fff7f7;border:1px solid #f3c4c4;border-left:6px solid var(--bad);border-radius:10px;padding:10px 14px;margin:0 0 10px;font-size:13px}
+  .pitem b{color:#8e1b1b;display:block;margin-bottom:4px;word-break:break-all}
+  .pitem ul{margin:0;padding-left:18px;color:#6f1a1a}
+  #popupOk{margin:10px 24px 20px;align-self:flex-end;background:var(--bad);color:#fff}
+  .version{font-size:11.5px;color:#7d8da1;text-align:center;margin:18px 0 0}
+  @media (max-width:820px){.modes,.sources{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+  @media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <h1>Order Entry PDF Extractor</h1>
-  <p class="sub">Extract 10 requested fields from 1–50 Order Entry PDFs, or pick a folder and watch it live (Chrome / Edge).</p>
-  <div class="picker">
-    <strong>Select your Order Entry PDF files</strong>
-    <input id="pdfFiles" type="file" accept=".pdf,application/pdf" multiple>
-    <div id="filesList">No files selected.</div>
+<header class="top">
+  <div class="top-in">
+    <div class="logo" aria-hidden="true">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="m9 15 2 2 4-4"/></svg>
+    </div>
+    <div>
+      <h1>Order Entry PDF Extractor</h1>
+      <p class="sub">Checks Site, Ship Date, Order Type, CS Rep and Department on 1–50 Order Entry PDFs. Pick files, or watch a folder live (Chrome / Edge).</p>
+    </div>
   </div>
-  <button id="submit" disabled>Submit</button>
-  <button id="watch">Select Folder &amp; Live Watch</button>
-  <button id="stopWatch">Stop Watching</button>
-  <button id="excel">Download Excel</button>
-  <button id="csv">Download CSV</button>
-  <div id="status" role="status">Select PDF files to begin.</div>
-  <div class="summary" id="summary"></div>
-  <div class="bar" id="progress"><div id="progressFill"></div></div>
-  <div class="table-wrap" id="results"></div>
+</header>
+<main class="wrap">
+  <section class="panel">
+    <h2 class="panel-t">Check mode</h2>
+    <div class="modes" id="modeBox">
+      <label class="modeopt sel"><input type="radio" name="mode" value="qc" checked><span class="mt">Quality Control (QC)</span><span class="md">All checks: Site, Ship Date, Order Type, CS Rep and Department</span></label>
+      <label class="modeopt"><input type="radio" name="mode" value="oe"><span class="mt">Order Entry</span><span class="md">Same checks, but skips Department and CS Rep</span></label>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="sources">
+      <div class="src picker">
+        <h3>Select PDF files</h3>
+        <p>Choose up to 50 Order Entry PDFs, then click Submit.</p>
+        <input id="pdfFiles" type="file" accept=".pdf,application/pdf" multiple>
+        <div id="filesList">No files selected.</div>
+        <div class="btnrow"><button class="btn" id="submit" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Submit</button></div>
+      </div>
+      <div class="src watchbox">
+        <h3>Watch a folder live</h3>
+        <p>Pick a folder once. New PDFs are checked automatically, and you get an alert when something is wrong.</p>
+        <div class="btnrow">
+          <button class="btn" id="watch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Select Folder &amp; Live Watch</button>
+          <button class="btn" id="stopWatch"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Stop Watching</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="resultPanel">
+    <div id="status" role="status">Select PDF files to begin.</div>
+    <div class="bar" id="progress"><div id="progressFill"></div></div>
+    <div id="summary" style="margin-top:14px"></div>
+    <div class="actions">
+      <button class="btn" id="excel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M5 21h14"/></svg>Download Excel</button>
+      <button class="btn" id="csv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M5 21h14"/></svg>Download CSV</button>
+    </div>
+    <div class="table-wrap" id="results"></div>
+  </section>
   <!-- To update: change the version name and date below -->
-  <p class="version" id="versionInfo">Version 1.5 &middot; Last updated: 01 Dec 2026</p>
-</div>
+  <p class="version" id="versionInfo">Version 1.7 &middot; Last updated: 01 Dec 2026</p>
+</main>
 
 <div id="popupBg" role="alertdialog" aria-modal="true" aria-labelledby="popupTitle">
   <div id="popup">
-    <h2 id="popupTitle">&#9888; Wrong result found</h2>
-    <div class="hint">Please check these PDFs. They are also marked red in the table.</div>
+    <div class="pop-head">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+      <div><h2 id="popupTitle">Wrong result found</h2><div class="hint">Please check these PDFs. They are also marked red in the table.</div></div>
+    </div>
     <div id="popupList"></div>
-    <button id="popupOk">OK, I will check</button>
+    <button class="btn" id="popupOk">OK, I will check</button>
   </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -89,6 +193,7 @@
   const csvBtn = document.getElementById('csv');
   const headers = ['Department','Salesman','CS Rep.','Order Number','Order Type','Ship Date 1','Ship Date 2','Site','Item No.','Order Value'];
   let rows = [];
+  let checkMode = 'qc';   // 'qc' = Quality Control (all checks), 'oe' = Order Entry (no Department / CS Rep check)
   const summaryDiv = document.getElementById('summary');
   const exportHeaders = ['File Name', ...headers, 'Quantity Ordered', 'Bill To Company', 'Bill To No.', 'HQ Qty (EQP)', 'Expected Site', 'Site Check Result', 'Expected CS Rep', 'Rep Check Result', 'Ship Date Check', 'Department Check'];
 
@@ -154,7 +259,8 @@
     const kp = !bt && (billNo === '196920' || isAllPromos(row['Bill To Company']));   // 4 ALL PROMOS / K-READ
     const num = (row['Salesman'] || '').match(/(\d+)/);
     const guide = num ? SALES_GUIDE[String(parseInt(num[1], 10))] : undefined;
-    if (!bt && !kp) {
+    const OE = checkMode === 'oe';
+    if (!bt && !kp && !OE) {
       if (!num) { cells['Salesman'] = 'bad'; return fail('bad', '', 'WRONG - Salesman not found in PDF'); }
       if (!guide) { cells['Salesman'] = 'warn'; return fail('warn', '', 'CHECK - Salesman ' + num[1] + ' is not in your guide'); }
     }
@@ -172,21 +278,22 @@
     if (!fixed && !over && value === 2000) { cells['Order Value'] = 'warn'; return fail('warn', '', 'CHECK - Order Value is exactly $2000 (guide says over / under)'); }
 
     const special = kp && !over;   // 4 ALL PROMOS / K-READ under $2000
-    if (kp && over && !guide) { cells['Salesman'] = 'warn'; return fail('warn', '', num ? 'CHECK - Salesman ' + num[1] + ' is not in your guide' : 'CHECK - Salesman not found in PDF'); }
-    const allowed = bt ? (bt.under ? (over ? bt.over : bt.under) : [bt.rep]) : special ? ['Cha Pecjo'] : (over ? guide.over : guide.under);
+    if (!OE && kp && over && !guide) { cells['Salesman'] = 'warn'; return fail('warn', '', num ? 'CHECK - Salesman ' + num[1] + ' is not in your guide' : 'CHECK - Salesman not found in PDF'); }
+    const allowed = OE ? [] : bt ? (bt.under ? (over ? bt.over : bt.under) : [bt.rep]) : special ? ['Cha Pecjo'] : (over ? guide.over : guide.under);
     const expected = allowed.join(' or ');
     const rep = norm(row['CS Rep.']);
     const orderType = (row['Order Type'] || '').trim();
     const problems = [];
     const canon = x => norm(x).replace(/\bcha pejco\b/, 'cha pecjo');   // accept both spellings of Cha Pecjo
     const repOk = rep && allowed.some(n => canon(n) === canon(row['CS Rep.']));
-    cells['CS Rep.'] = repOk ? 'ok' : 'bad';
+    if (!OE) cells['CS Rep.'] = repOk ? 'ok' : 'bad';
     const salesmanOk = !special || (!!num && parseInt(num[1], 10) === 2);
-    cells['Salesman'] = (repOk && salesmanOk) ? 'ok' : 'bad';
+    if (!OE) cells['Salesman'] = (repOk && salesmanOk) ? 'ok' : 'bad';
+    else if (special) cells['Salesman'] = salesmanOk ? 'ok' : 'bad';
     if (!salesmanOk) problems.push('Salesman should be Salesman 2 (Cha Pecjo) for 4 ALL PROMOS / K-READ under $2000');
-    if (!repOk) problems.push(rep ? 'CS Rep is ' + row['CS Rep.'] + ', expected ' + expected : 'CS Rep not found in PDF');
+    if (!OE && !repOk) problems.push(rep ? 'CS Rep is ' + row['CS Rep.'] + ', expected ' + expected : 'CS Rep not found in PDF');
 
-    if (over || fixed) {   // HQ / LQP / key Bill To customers: Department must be Entered for Sales Dept
+    if (!OE && (over || fixed)) {   // HQ / LQP / key Bill To customers: Department must be Entered for Sales Dept
       const deptOk = norm(row['Department']).includes('entered for sales dept');
       cells['Department'] = deptOk ? 'ok' : 'bad';
       if (!deptOk) problems.push('Department should be Entered for Sales Dept');
@@ -217,7 +324,7 @@
     else if (!over && !fixed && isNaN(qty)) label += ', EQP not checked: quantity not found in PDF';
     return problems.length
       ? {status:'bad', expected, text:'WRONG (' + label + ') - ' + problems.join('; '), cells}
-      : {status:'ok', expected, text:'CORRECT (' + label + ')', cells};
+      : {status:'ok', expected, text:'CORRECT (' + label + ')' + (OE ? ' - CS Rep not checked (Order Entry mode)' : ''), cells};
   }
 
   // These items must NOT be moved to OB Art Department. They stay in Art Department,
@@ -231,6 +338,7 @@
     '94933', '20416', '61950', '100201', '100480'
   ];
   function verifyDept(row) {
+    if (checkMode === 'oe') return {status:'', text:'Not checked (Order Entry mode)'};
     const item = (row['Item No.'] || '').trim();
     if (!NO_OB_ART_ITEMS.includes(item)) return {status:'', text:''};
     const d = norm(row['Department']);
@@ -242,7 +350,7 @@
 
   // OB Art Department orders must always have a Ship Date 1.
   function verifyShip(row) {
-    if (NO_OB_ART_ITEMS.includes((row['Item No.'] || '').trim())) return {status:'', text:''};   // these items are checked by verifyDept
+    if (checkMode !== 'oe' && NO_OB_ART_ITEMS.includes((row['Item No.'] || '').trim())) return {status:'', text:''};   // QC mode: these items are checked by verifyDept
     if (!norm(row['Department']).includes('ob art department')) return {status:'', text:''};
     const hasDate = /\d{1,2}\/\d{1,2}\/\d{4}/.test(row['Ship Date 1'] || '');
     return hasDate
@@ -396,11 +504,17 @@
       'Bill To No.':billNo
     };
   }
+  let rowFilter = 'all';   // all | bad | warn | ok  (set by clicking a summary card)
+  function rowState(r) {
+    const st = [r._status, r._repStatus, r._shipStatus, r._deptStatus];
+    return st.includes('bad') ? 'bad' : st.includes('warn') ? 'warn' : 'ok';
+  }
   function renderTable() {
     applyVerification();
+    const shown = rows.filter(r => rowFilter === 'all' || rowState(r) === rowFilter);
     let html = '<table><thead><tr>' + exportHeaders.map(h=>`<th>${h}</th>`).join('') + '</tr></thead><tbody>';
-    for (const row of rows) {
-      html += '<tr>' + exportHeaders.map(h => {
+    for (const row of shown) {
+      html += `<tr class="r-${rowState(row)}">` + exportHeaders.map(h => {
         let st = '';
         if (h === 'Item No.' || h === 'Site' || h === 'Site Check Result') st = row._status;
         else if (h === 'Rep Check Result') st = row._repStatus;
@@ -412,15 +526,26 @@
         return `<td${mark}>${escapeHtml(row[h] || '')}</td>`;
       }).join('') + '</tr>';
     }
+    if (!shown.length) html += `<tr><td class="none none-cell" colspan="${exportHeaders.length}">No PDFs in this group.</td></tr>`;
     html += '</tbody></table>';
     resultsDiv.innerHTML = html;
     const n = (k, s) => rows.filter(r => r[k] === s).length;
-    const pills = (title, k) => `<strong>${title}:</strong> <span class="pill ok">Correct ${n(k,'ok')}</span><span class="pill bad">Wrong ${n(k,'bad')}</span>` +
-      (n(k,'warn') ? `<span class="pill warn">Check ${n(k,'warn')}</span>` : '');
-    summaryDiv.innerHTML = rows.length ? pills('Item / Site', '_status') + '&nbsp;&nbsp;&nbsp;' + pills('Salesman / CS Rep', '_repStatus') +
-      (rows.some(r => r._shipStatus) ? '&nbsp;&nbsp;&nbsp;' + pills('OB Art Ship Date', '_shipStatus') : '') +
-      (rows.some(r => r._deptStatus) ? '&nbsp;&nbsp;&nbsp;' + pills('Items 90700 / 92700 / 90615 Dept', '_deptStatus') : '') : '';
+    const cnt = {bad:0, warn:0, ok:0}; rows.forEach(r => cnt[rowState(r)]++);
+    const card = (f, label, num, cls) => `<button type="button" class="stat ${cls}${rowFilter === f ? ' on' : ''}" data-f="${f}" aria-pressed="${rowFilter === f}"><span class="n">${num}</span><span class="l">${label}</span></button>`;
+    const pills = (title, k) => `<span>${title}:<span class="pill ok">Correct ${n(k,'ok')}</span><span class="pill bad">Wrong ${n(k,'bad')}</span>` +
+      (n(k,'warn') ? `<span class="pill warn">Check ${n(k,'warn')}</span>` : '') + '</span>';
+    summaryDiv.innerHTML = rows.length
+      ? '<div class="stats">' + card('all', 'PDFs checked', rows.length, 'all') + card('bad', 'Wrong', cnt.bad, 'bad') + card('warn', 'Need a check', cnt.warn, 'warn') + card('ok', 'Correct', cnt.ok, 'ok') + '</div>' +
+        '<div class="pills">' + pills('Item / Site', '_status') + pills('Salesman / CS Rep', '_repStatus') +
+        (rows.some(r => r._shipStatus) ? pills('OB Art Ship Date', '_shipStatus') : '') +
+        (rows.some(r => r._deptStatus) ? pills('Department (no OB Art items)', '_deptStatus') : '') + '</div>'
+      : '';
   }
+  summaryDiv.addEventListener('click', e => {
+    const b = e.target.closest('[data-f]'); if (!b) return;
+    rowFilter = (rowFilter === b.dataset.f) ? 'all' : b.dataset.f;
+    renderTable();
+  });
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
@@ -460,6 +585,18 @@
   });
 
 
+
+  // ---------- Check mode: QC (all checks) / Order Entry (no Department & CS Rep check) ----------
+  const modeRadios = Array.from(document.querySelectorAll('input[name="mode"]'));
+  function setMode(m, rerender) {
+    checkMode = (m === 'oe') ? 'oe' : 'qc';
+    modeRadios.forEach(r => { r.checked = r.value === checkMode; r.parentElement.classList.toggle('sel', r.checked); });
+    try { localStorage.setItem('oeCheckMode', checkMode); } catch (e) {}
+    if (rerender && rows.length) renderTable();
+  }
+  modeRadios.forEach(r => r.addEventListener('change', () => setMode(r.value, true)));
+  let savedMode = 'qc'; try { savedMode = localStorage.getItem('oeCheckMode') || 'qc'; } catch (e) {}
+  setMode(savedMode, false);
 
   // ---------- Popup for WRONG results ----------
   const popupBg = document.getElementById('popupBg');
@@ -522,7 +659,7 @@
         it.issues.map(t => '<li>' + escapeHtml(t) + '</li>').join('') + '</ul>';
       popupList.appendChild(d); popupCount++;
     }
-    popupTitle.innerHTML = '&#9888; ' + popupCount + ' PDF(s) with WRONG result';
+    popupTitle.textContent = popupCount + ' PDF(s) with WRONG result';
     popupBg.style.display = 'flex';
     popupList.scrollTop = popupList.scrollHeight;
     beep();
