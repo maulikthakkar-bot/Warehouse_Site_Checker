@@ -63,7 +63,7 @@
   <div class="bar" id="progress"><div id="progressFill"></div></div>
   <div class="table-wrap" id="results"></div>
   <!-- To update: change the version name and date below -->
-  <p class="version" id="versionInfo">Version 1.4 (Live folder watch + wrong popup + background alerts + Albrecht rule) &middot; Last updated: 01 Dec 2026</p>
+  <p class="version" id="versionInfo">Version 1.5 &middot; Last updated: 01 Dec 2026</p>
 </div>
 
 <div id="popupBg" role="alertdialog" aria-modal="true" aria-labelledby="popupTitle">
@@ -222,7 +222,14 @@
 
   // These items must NOT be moved to OB Art Department. They stay in Art Department,
   // OE Customer Service Hold or Entered for Sales Dept.
-  const NO_OB_ART_ITEMS = ['90700', '92700', '90615'];
+  const NO_OB_ART_ITEMS = [
+    '90700', '92700', '90615', '27195', '20350', '90070', '61150', '20418', '27001', '40258',
+    '47205', '61250', '100210', '40054', '90614', '90999', '90406', '92999', '90611', '100490',
+    '90412', '90110', '90014', '90555', '92111', '23419', '40056', '90512', '20415', '90012',
+    '90610', '90885', '90112', '90306', '700490', '90312', '90106', '92777', '94555', '40052',
+    '93512', '100420', '90665', '20419', '90933', '90777', '90613', '90111', '4120350', '92110',
+    '94933', '20416', '61950', '100201', '100480'
+  ];
   function verifyDept(row) {
     const item = (row['Item No.'] || '').trim();
     if (!NO_OB_ART_ITEMS.includes(item)) return {status:'', text:''};
