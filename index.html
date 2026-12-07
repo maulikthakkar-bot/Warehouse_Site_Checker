@@ -165,7 +165,7 @@
     <div class="table-wrap" id="results"></div>
   </section>
   <!-- To update: change the version name and date below -->
-  <p class="version" id="versionInfo">Version 1.9 &middot; Last updated: 07 Dec 2026</p>
+  <p class="version" id="versionInfo">Version 1.9.1 &middot; Last updated: 07 Dec 2026</p>
 </main>
 
 <div id="popupBg" role="alertdialog" aria-modal="true" aria-labelledby="popupTitle">
@@ -350,7 +350,7 @@
   const INV_STRAW_ITEMS = new Set(["67000","67009","67550","67932","68918","68924","68930"]);
   // Item 45065: do not question for these accounts (matched on the Bill To company name); any other account needs a question.
   const INV_EXEMPT_ACCOUNTS = {'45065': ['alertall', 'positivepromotions', 'artcraft']};
-  const INV_QUESTION_PHRASE = /INSUFFICIENT\s+INVENTORY\s+OF\s+ITEM\s+COLOR\b(.{0,80})/i;
+  const INV_QUESTION_PHRASE = /INSUFFICIENT\s+INVENTORY\s+OF\s+ITEM\s+COLOR\b(.{0,250})/i;
 
   function invNeed(item, descs, company) {
     const ex = INV_EXEMPT_ACCOUNTS[item];
@@ -380,7 +380,7 @@
     const missing = check.filter(c => !findQ(c));
     const label = colors.length ? colors.join(', ') : '(colour not read)';
     if (missing.length) {
-      return {status:'bad', text:'WRONG - blank out of stock (' + label + '): item ' + needs.join('; ') + ' needs a question, but no "INSUFFICIENT INVENTORY OF ITEM COLOR ' + (missing[0] || '...').toUpperCase() + '" note was found in the Order Tracking Notes'};
+      return {status:'bad', text:'WRONG - blank out of stock (' + label + '): item ' + needs.join('; ') + ' needs a question, but no "INSUFFICIENT INVENTORY OF ITEM COLOR ' + (missing.filter(Boolean).join(' & ') || '...').toUpperCase() + '" note was found in the Order Tracking Notes'};
     }
     const authors = [...new Set(check.map(c => findQ(c).author))];
     if (authors.every(a => /^OB\d*$/i.test(a))) return {status:'ok', text:'CORRECT - question found in notes (' + authors.join(', ') + ') for color ' + label};
@@ -535,9 +535,13 @@
     const start = all.search(/Date\/Time\s+Dept/i);
     const notes = (start >= 0 ? all.slice(start) : all).replace(/\s+/g, ' ');
     const warnings = [];
-    for (const m of notes.matchAll(/Not enough Blank Inventory stock\s*:\s*Blank Item\s*:\s*(.+?)\s+(\d+)\s+And Blank Color is\s*:\s*([^!]*)!/gi)) {
-      const w = {desc: m[1].trim(), blankNo: m[2], color: m[3].trim()};
-      if (!warnings.some(x => x.blankNo === w.blankNo && x.color.toLowerCase() === w.color.toLowerCase())) warnings.push(w);
+    // A single note can list several blanks / colours: "Not enough Blank Inventory stock :Blank Item: X 68010 And Blank Color is : A! Blank Item: X 68010 And Blank Color is : B!"
+    const stockNotes = notes.split(/Not enough Blank Inventory stock/i).slice(1).map(t => t.split(/\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}:\d{2}/)[0]);
+    for (const t of stockNotes) {
+      for (const m of t.matchAll(/Blank Item\s*:\s*(.+?)\s+(\d+)\s+And Blank Color is\s*:\s*([^!]*)!/gi)) {
+        const w = {desc: m[1].trim(), blankNo: m[2], color: m[3].trim()};
+        if (!warnings.some(x => x.blankNo === w.blankNo && x.color.toLowerCase() === w.color.toLowerCase())) warnings.push(w);
+      }
     }
     const stamps = [...notes.matchAll(/\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}:\d{2}/g)];
     const entries = stamps.length
