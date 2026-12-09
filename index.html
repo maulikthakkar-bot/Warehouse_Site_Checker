@@ -166,8 +166,8 @@
     <div class="table-wrap" id="results"></div>
   </section>
   <!-- To update: change the version name and date below -->
-  <p class="version" id="versionInfo">Version 2.4.3 &middot; Last updated: 09 Dec 2026</p>
-  <p class="version" id="logInfo" style="margin-top:6px"></p>
+  <p class="version" id="versionInfo">Version 2.4.4 &middot; Last updated: 09 Dec 2026</p>
+  <p class="version" id="logInfo" style="margin-top:6px;display:none"></p>
 </main>
 
 <div id="popupBg" role="alertdialog" aria-modal="true" aria-labelledby="popupTitle">
@@ -640,6 +640,7 @@
       }
     });
     updateLogInfo();
+    if (typeof location !== 'undefined' && /admin/i.test(location.hash || '')) el.style.display = '';   // admin view: open the page with #admin at the end of the address
   })();
 
   if (window.pdfjsLib) {
