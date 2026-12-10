@@ -166,7 +166,7 @@
     <div class="table-wrap" id="results"></div>
   </section>
   <!-- To update: change the version name and date below -->
-  <p class="version" id="versionInfo">Version 2.4.4 &middot; Last updated: 09 Dec 2026</p>
+  <p class="version" id="versionInfo">Version 2.4.6 &middot; Last updated: 09 Dec 2026</p>
   <p class="version" id="logInfo" style="margin-top:6px;display:none"></p>
 </main>
 
@@ -271,8 +271,8 @@
 
     const value = parseFloat(String(row['Order Value'] || '').replace(/[$,]/g, ''));
     const qty = parseInt(String(row['Quantity Ordered'] || '').replace(/,/g, ''), 10);
-    const eqpQty = ITEM_EQP[(row['Item No.'] || '').trim()];
-    const closeout = !!ITEM_CLOSEOUT[(row['Item No.'] || '').trim()];   // EQP Column 1 = closeout item, never HQ by quantity
+    const eqpQty = ITEM_EQP[itemKey(row, ITEM_EQP)];
+    const closeout = !!ITEM_CLOSEOUT[itemKey(row, ITEM_CLOSEOUT)];   // EQP Column 1 = closeout item, never HQ by quantity
     const overQty = !closeout && !isNaN(qty) && !!eqpQty && qty >= eqpQty;   // HQ when quantity reaches the EQP column quantity
     const overAmount = !isNaN(value) && value > 2000;
     const isLQP = /LQP\s*-?\s*Print\s*on\s*Demand/i.test(row['Order Type'] || '');   // LQP orders use the OVER list
@@ -507,28 +507,42 @@
       : {status:'bad', text:'ADVISE - OB Art Department order: Ship Date 1 is missing'};
   }
 
+  // 4imprint item numbers are "41" + the normal item number (e.g. 4167712 = 41 + 67712). For a 4imprint order (Bill To 197045),
+  // an item that is not in the table itself uses the normal item's site / EQP / closeout settings.
+  function itemKey(row, table) {
+    const item = (row['Item No.'] || '').trim();
+    if (item in table) return item;
+    const bill = ((row['Bill To No.'] || '').match(/^\d+/) || [''])[0];
+    if (bill === '197045' && /^41\d{3,}$/.test(item) && (item.slice(2) in table)) return item.slice(2);
+    return item;
+  }
+  // Items whose site is NOT checked (any site is fine)
+  const NO_SITE_CHECK_ITEMS = new Set(['111111', '99999']);
   function verifyRow(row) {
     const item = (row['Item No.'] || '').trim();
     const site = (row['Site'] || '').trim().toUpperCase();
     if (!item) return {status:'bad', expected:'', text:'WRONG - Item No. not found in PDF'};
-    const expected = ITEM_SITES[item];
+    if (NO_SITE_CHECK_ITEMS.has(item)) return {status:'ok', expected:'', text:'CORRECT - site not checked for item ' + item};
+    const key = itemKey(row, ITEM_SITES);
+    const via = key !== item ? ' [4imprint item ' + item + ' = 41 + ' + key + ']' : '';
+    const expected = ITEM_SITES[key];
     if (expected === undefined) return {status:'bad', expected:'', text:'WRONG - Item not in your list'};
     if (expected.toLowerCase() === 'outsource') {
       return site.toLowerCase() === 'outsource'
-        ? {status:'ok', expected, text:'CORRECT'}
-        : {status:'warn', expected, text:'CHECK - Outsource item (PDF site: ' + (site || 'blank') + ')'};
+        ? {status:'ok', expected, text:'CORRECT' + via}
+        : {status:'warn', expected, text:'CHECK - Outsource item (PDF site: ' + (site || 'blank') + ')' + via};
     }
-    if (!site) return {status:'bad', expected, text:'WRONG - Site not found in PDF (expected ' + expected + ')'};
+    if (!site) return {status:'bad', expected, text:'WRONG - Site not found in PDF (expected ' + expected + ')' + via};
     return site === expected.toUpperCase()
-      ? {status:'ok', expected, text:'CORRECT'}
-      : {status:'bad', expected, text:'WRONG - PDF site ' + site + ', expected ' + expected};
+      ? {status:'ok', expected, text:'CORRECT' + via}
+      : {status:'bad', expected, text:'WRONG - PDF site ' + site + ', expected ' + expected + via};
   }
   function applyVerification() {
     for (const r of rows) {
       const v = verifyRow(r);
       r._status = v.status; r['Expected Site'] = v.expected; r['Site Check Result'] = v.text;
       const rv = verifyRep(r);
-      r._repStatus = rv.status; r._cells = rv.cells; r['Expected CS Rep'] = rv.expected; r['HQ Qty (EQP)'] = ITEM_CLOSEOUT[(r['Item No.'] || '').trim()] ? 'Closeout item' : (ITEM_EQP[(r['Item No.'] || '').trim()] || ''); r['Rep Check Result'] = rv.text;
+      r._repStatus = rv.status; r._cells = rv.cells; r['Expected CS Rep'] = rv.expected; r['HQ Qty (EQP)'] = ITEM_CLOSEOUT[itemKey(r, ITEM_CLOSEOUT)] ? 'Closeout item' : (ITEM_EQP[itemKey(r, ITEM_EQP)] || ''); r['Rep Check Result'] = rv.text;
       const sv = verifyShip(r); r._shipStatus = sv.status; r['Ship Date Check'] = sv.text;
       const dv = verifyDept(r); r._deptStatus = dv.status; r['Department Check'] = dv.text;
       const xv = verifyRestricted(r); r._restrictedStatus = xv.status; r['Restricted Item Check'] = xv.text;
