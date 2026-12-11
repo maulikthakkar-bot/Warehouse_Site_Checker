@@ -166,7 +166,7 @@
     <div class="table-wrap" id="results"></div>
   </section>
   <!-- To update: change the version name and date below -->
-  <p class="version" id="versionInfo">Version 2.4.6 &middot; Last updated: 09 Dec 2026</p>
+  <p class="version" id="versionInfo">Version 2.4.10 &middot; Last updated: 10 Dec 2026</p>
   <p class="version" id="logInfo" style="margin-top:6px;display:none"></p>
 </main>
 
@@ -555,34 +555,53 @@
   }
 
 
-  // ---- Customer log: save Bill To No. + customer name to a Google Sheet when a customer has NO 3rd party rule ----
-  // Needs the Google Apps Script web app URL (see the setup file). Set it with the "set up" link at the bottom of the page.
-  // Every customer (Bill To No. + name) found in a PDF that is NOT on the 3rd party rule list is saved.
-  // The Google Sheet ignores a Bill To No. that is already in it, so nothing is saved twice.
-  const LOG_URL_KEY = 'customerLogUrl', LOG_SENT_KEY = 'customerLogSent';
-  const CUSTOMER_LOG_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbwMl609vJSH1K7KD83Gh4iXGFZUk4j64L_oPzP66vRD9ZFz77vqodqyiCoWg4B5rZSQ/exec';   // web app URL of the Google Sheet customer log (everyone who uses this file is connected)
+  // ---- Customer log: save Bill To No. + customer name + PDF file name to a Google Sheet when a customer has NO 3rd party rule ----
+  // Needs the Google Apps Script web app URL (see the setup file). Every customer found in a PDF that is NOT on the 3rd party rule list is saved.
+  // The sheet keeps ONE row per Bill To No. (the first PDF of the customer gives the File Name).
+  // The line at the bottom of the page is hidden; it appears by itself only when a file name could NOT be recorded, or with #admin in the page address.
+  const LOG_URL_KEY = 'customerLogUrl', LOG_SENT_KEY = 'customerLogSent2';
+  const CUSTOMER_LOG_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbxC3fTplt2X8M51z3RiieklxurzyoHTW1o3jVQzvzvVUg4RRZfnewr71ShAfLn6OiDkMw/exec';   // web app URL of the Google Sheet customer log (everyone who uses this file is connected)
   const LOG_URL_RE = /^https:\/\/script\.google\.com\/(?:a\/[^\/\s]+\/)?macros\/s\/[\w-]+\/exec$/;
-  function getLogUrl() { try { return (localStorage.getItem(LOG_URL_KEY) || CUSTOMER_LOG_URL_DEFAULT || '').trim(); } catch (e) { return CUSTOMER_LOG_URL_DEFAULT; } }
-  let logSent = new Set(); try { logSent = new Set(JSON.parse(localStorage.getItem(LOG_SENT_KEY) || '[]')); } catch (e) {}
+  const OLD_LOG_URLS = ['https://script.google.com/macros/s/AKfycbwMl609vJSH1K7KD83Gh4iXGFZUk4j64L_oPzP66vRD9ZFz77vqodqyiCoWg4B5rZSQ/exec'];   // links of earlier deployments: ignored if an old copy of the tool saved one in this browser
+  function getLogUrl() { try { const saved = (localStorage.getItem(LOG_URL_KEY) || '').trim(); return ((saved && !OLD_LOG_URLS.includes(saved)) ? saved : CUSTOMER_LOG_URL_DEFAULT || '').trim(); } catch (e) { return CUSTOMER_LOG_URL_DEFAULT; } }
+  const linkTail = () => { const u = getLogUrl(); return u ? ' (link used ends ...' + u.slice(-14) + ')' : ''; };
+  let logSent = new Map();   // Bill To No. -> file name that was sent
+  try {
+    const v = JSON.parse(localStorage.getItem(LOG_SENT_KEY) || '{}');
+    const sentFor = localStorage.getItem(LOG_SENT_KEY + 'For') || '';
+    if (sentFor === getLogUrl()) logSent = new Map(Array.isArray(v) ? v.map(k => [k, '']) : Object.entries(v));   // customers already sent to THIS link
+  } catch (e) {}
   const logPending = new Map();
-  let logTimer = null, logMsg = '', logRetryAt = 0;
   const logUnconfirmed = new Set();   // sent, but Google did not confirm: not remembered for next time, so it is sent again then
-  function saveLogSent() { try { localStorage.setItem(LOG_SENT_KEY, JSON.stringify([...logSent])); } catch (e) {} }
+  const logNotes = new Map();         // PDF file name -> why its file name is not in the sheet
+  let logTimer = null, logMsg = '', logAlert = false, logRetryAt = 0;
+  const logAdmin = () => typeof location !== 'undefined' && /admin/i.test(location.hash || '');
+  const logTime = () => new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+  function saveLogSent() { try { localStorage.setItem(LOG_SENT_KEY, JSON.stringify(Object.fromEntries(logSent))); localStorage.setItem(LOG_SENT_KEY + 'For', getLogUrl()); } catch (e) {} }
   function noThirdPartyRule(row) {
     const billNo = ((row['Bill To No.'] || '').match(/^\d+(?:-\d+)?/) || [''])[0];
     const name = (row['Bill To Company'] || '').trim();
     if (!billNo || name.length < 2 || THIRD_PARTY_FREE[billNo] || THIRD_PARTY_REDUCED[billNo]) return null;   // not found in the PDF, or the customer already has a rule
-    return {billTo: billNo, name};
+    return {billTo: billNo, name, fileName: String(row['File Name'] || row._file || '').trim()};
   }
   function queueCustomerLog() {
-    if (!getLogUrl() || Date.now() < logRetryAt) return;
+    if (!getLogUrl()) return;
+    const names = new Set(rows.map(r => String(r['File Name'] || r._file || '')));
+    for (const k of [...logNotes.keys()]) if (!names.has(k)) logNotes.delete(k);
     for (const r of rows) {
       const c = noThirdPartyRule(r);
-      if (c && !logSent.has(c.billTo) && !logUnconfirmed.has(c.billTo)) logPending.set(c.billTo, c);
+      if (!c) continue;
+      if (logSent.has(c.billTo)) {          // customer already saved earlier: the first PDF stays in the sheet
+        const first = logSent.get(c.billTo);
+        if (c.fileName && first && first !== c.fileName) logNotes.set(c.fileName, 'not added - customer ' + c.billTo + ' is already in the sheet with file name ' + first + ' (the first PDF of a customer is kept)');
+        continue;
+      }
+      if (Date.now() < logRetryAt) continue;
+      if (!logUnconfirmed.has(c.billTo) && !logPending.has(c.billTo)) logPending.set(c.billTo, c);   // first PDF of a customer wins
     }
     if (logPending.size && !logTimer) logTimer = setTimeout(flushCustomerLog, 800);
+    updateLogInfo();
   }
-  const logTime = () => new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
   async function flushCustomerLog() {
     logTimer = null;
     const url = getLogUrl();
@@ -591,29 +610,40 @@
     const body = JSON.stringify({rows: batch});
     const headers = {'Content-Type': 'text/plain;charset=utf-8'};
     let confirmed = false, j = null;
-    try {                                   // normal request: Google answers {ok, added, skipped}
+    try {                                   // normal request: Google answers {ok, version, added, skipped, updated, results}
       const res = await fetch(url, {method: 'POST', headers, body});
       j = JSON.parse(await res.text());
     } catch (e1) { j = null; }
     if (j) {
-      if (j.ok) {
-        logMsg = logTime() + ' - Customer log: ' + j.added + ' new customer(s) saved to the Google Sheet' + (j.skipped ? ', ' + j.skipped + ' already there' : '') + '.';
-        confirmed = true;
+      if (j.ok && !(j.version >= 2)) {      // the Google script is the OLD version: it cannot save the File Name
+        for (const b of batch) { logUnconfirmed.add(b.billTo); logPending.delete(b.billTo); logNotes.set(b.fileName, 'File Name NOT saved - the Google script is the OLD version'); }
+        logMsg = logTime() + ' - Customer log: the Google script is the OLD version, so the File Name is NOT saved. Update it: Apps Script > paste the new code > Deploy > Manage deployments > Edit > New version. If you made a NEW deployment instead, its link is different: put the new link in the tool (page address + #admin > change).' + linkTail();
+        logAlert = true;
+      } else if (j.ok) {
+        const byBill = {}; (j.results || []).forEach(x => { byBill[x.billTo] = x; });
+        for (const b of batch) {
+          const x = byBill[b.billTo];
+          if (x && x.status === 'exists' && b.fileName && x.file && x.file !== b.fileName) logNotes.set(b.fileName, 'not added - customer ' + b.billTo + ' is already in the sheet with file name ' + x.file + ' (the first PDF of a customer is kept)');
+          else logNotes.delete(b.fileName);
+          logSent.set(b.billTo, (x && x.file) || b.fileName); logPending.delete(b.billTo);
+        }
+        saveLogSent(); confirmed = true; logAlert = false;
+        logMsg = logTime() + ' - Customer log: ' + j.added + ' new customer(s) saved to the Google Sheet' + (j.updated ? ', ' + j.updated + ' file name(s) added to customers already there' : '') + (j.skipped ? ', ' + j.skipped + ' already there' : '') + '.';
       } else {
-        logMsg = logTime() + ' - Customer log: the Google Sheet script reported an error (' + (j.error || 'unknown') + '). Nothing was saved. Click "test connection".';
-        logRetryAt = Date.now() + 60000;
+        logMsg = logTime() + ' - Customer log: the Google Sheet script reported an error (' + (j.error || 'unknown') + '). Nothing was saved.' + linkTail();
+        logAlert = true; logRetryAt = Date.now() + 60000;
       }
     } else {
       try {                                 // answer not readable (often: the link is not public): send once more without reading the answer
         await fetch(url, {method: 'POST', mode: 'no-cors', headers, body});
-        for (const b of batch) { logUnconfirmed.add(b.billTo); logPending.delete(b.billTo); }
-        logMsg = logTime() + ' - Customer log: ' + batch.length + ' customer(s) sent but Google did NOT confirm. Click "test connection" - the sheet may not be receiving them.';
+        for (const b of batch) { logUnconfirmed.add(b.billTo); logPending.delete(b.billTo); logNotes.set(b.fileName, 'sent, but Google did NOT confirm it'); }
+        logMsg = logTime() + ' - Customer log: ' + batch.length + ' customer(s) sent but Google did NOT confirm. The link may not be public (Deploy > Manage deployments > Who has access = Anyone).' + linkTail();
+        logAlert = true;
       } catch (e2) {
-        logMsg = logTime() + ' - Customer log: could not reach the Google Sheet (' + (e2 && e2.message || e2) + '). It will try again in a minute.';
-        logRetryAt = Date.now() + 60000;
+        logMsg = logTime() + ' - Customer log: could not reach the Google Sheet (' + (e2 && e2.message || e2) + '). It will try again in a minute.' + linkTail();
+        logAlert = true; logRetryAt = Date.now() + 60000;
       }
     }
-    if (confirmed) { for (const b of batch) { logSent.add(b.billTo); logPending.delete(b.billTo); } saveLogSent(); }
     updateLogInfo();
   }
   async function testCustomerLog() {
@@ -623,17 +653,20 @@
     try {
       const res = await fetch(url, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({rows: []})});
       const txt = await res.text(); let j = null; try { j = JSON.parse(txt); } catch (e) {}
-      if (j && j.ok) logMsg = logTime() + ' - Test OK: the Google Sheet script answered and can write to your sheet.';
-      else if (j) logMsg = logTime() + ' - Test FAILED: the script answered with an error: ' + (j.error || 'unknown') + ' (the script must be opened from the sheet: Extensions > Apps Script).';
-      else logMsg = logTime() + ' - Test FAILED: Google answered with a web page, not the script. Redeploy it: Deploy > Manage deployments > Edit > Who has access = Anyone.';
-    } catch (e) { logMsg = logTime() + ' - Test FAILED: could not reach the script (' + (e && e.message || e) + '). Check the link, and that "Who has access" is Anyone.'; }
+      if (j && j.ok && j.version >= 2) logMsg = logTime() + ' - Test OK: the Google Sheet script answered, can write to your sheet and saves the File Name.' + linkTail();
+      else if (j && j.ok) logMsg = logTime() + ' - Test: the script works but it is the OLD version - the File Name is NOT saved. Paste the new code in Apps Script, then Deploy > Manage deployments > Edit > New version. (A NEW deployment has a different link.)' + linkTail();
+      else if (j) logMsg = logTime() + ' - Test FAILED: the script answered with an error: ' + (j.error || 'unknown') + ' (the script must be opened from the sheet: Extensions > Apps Script).' + linkTail();
+      else logMsg = logTime() + ' - Test FAILED: Google answered with a web page, not the script. Redeploy it: Deploy > Manage deployments > Edit > Who has access = Anyone.' + linkTail();
+    } catch (e) { logMsg = logTime() + ' - Test FAILED: could not reach the script (' + (e && e.message || e) + '). Check the link, and that "Who has access" is Anyone.' + linkTail(); }
     updateLogInfo();
   }
   function updateLogInfo() {
     const el = document.getElementById('logInfo'); if (!el) return;
-    const on = !!getLogUrl();
-    el.innerHTML = 'Customer log (Google Sheet): ' + (on ? 'connected' : 'not connected') + ' &middot; <a data-act="setup">' + (on ? 'change' : 'set up') + '</a>' + (on ? ' &middot; <a data-act="test">test connection</a> &middot; <a data-act="resend">send all again</a>' : '') + '<br><span id="logMsg"></span>';
-    document.getElementById('logMsg').textContent = logMsg;
+    const notes = [...logNotes].map(([f, n]) => f + ': ' + n);
+    const admin = logAdmin(), on = !!getLogUrl();
+    el.style.display = (admin || logAlert || notes.length) ? '' : 'none';        // hidden unless there is something to tell (or #admin)
+    el.innerHTML = (admin ? 'Customer log (Google Sheet): ' + (on ? 'connected' : 'not connected') + ' &middot; <a data-act="setup">' + (on ? 'change' : 'set up') + '</a>' + (on ? ' &middot; <a data-act="test">test connection</a> &middot; <a data-act="resend">send all again</a>' : '') + '<br>' : '') + '<span id="logMsg" style="white-space:pre-line"></span>';
+    document.getElementById('logMsg').textContent = [logMsg, ...notes].filter(Boolean).join('\n');
   }
   (function () {
     const el = document.getElementById('logInfo'); if (!el) return;
@@ -645,16 +678,16 @@
         const url = v.trim();
         if (url && !LOG_URL_RE.test(url)) { window.alert('That does not look like a Google Apps Script web app URL (https://script.google.com/macros/s/.../exec).'); return; }
         try { if (url) localStorage.setItem(LOG_URL_KEY, url); else localStorage.removeItem(LOG_URL_KEY); } catch (e) {}
-        logSent = new Set(); saveLogSent(); logPending.clear(); logUnconfirmed.clear(); logRetryAt = 0; logMsg = url ? 'Customer log connected.' : 'Customer log turned off.';
+        logSent = new Map(); saveLogSent(); logPending.clear(); logUnconfirmed.clear(); logNotes.clear(); logRetryAt = 0; logAlert = false; logMsg = url ? 'Customer log connected.' : 'Customer log turned off.';
         updateLogInfo(); if (url) queueCustomerLog();
       } else if (act === 'test') {
         testCustomerLog();
       } else if (act === 'resend') {
-        logSent = new Set(); saveLogSent(); logUnconfirmed.clear(); logRetryAt = 0; logMsg = ''; updateLogInfo(); queueCustomerLog();
+        logSent = new Map(); saveLogSent(); logUnconfirmed.clear(); logNotes.clear(); logRetryAt = 0; logAlert = false; logMsg = ''; updateLogInfo(); queueCustomerLog();
       }
     });
+    if (typeof window.addEventListener === 'function') window.addEventListener('hashchange', updateLogInfo);
     updateLogInfo();
-    if (typeof location !== 'undefined' && /admin/i.test(location.hash || '')) el.style.display = '';   // admin view: open the page with #admin at the end of the address
   })();
 
   if (window.pdfjsLib) {
